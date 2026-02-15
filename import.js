@@ -1,73 +1,89 @@
 const mongoose = require('mongoose');
 const config = require('./config/config');
 const fs = require('fs');
-const filePath = './ornagai/entab_uni.tsv';
-const headers = ['english','type','burmese'];
 
-//connecting to db
+const filePath = './ornagai/entab_uni.tsv';
+const headers = ['english', 'type', 'burmese'];
+
+// Database connection
 const db = mongoose.connection;
-mongoose.connect(config.dbUrl);
-db.on('error',()=>{
-	console.log(`Error on connecting to ${config.dbUrl}`);
+
+mongoose.connect(config.dbUrl, {
+  serverSelectionTimeoutMS: 5000
+}).catch(err => {
+  console.error('Connection error:', err.message);
+  process.exit(1);
 });
-db.once('open',()=>{
-	console.log(`My app is using ${config.dbUrl}`);
+
+db.on('error', (err) => {
+  console.error(`Database error: ${err.message}`);
 });
-db.on('disconnected',()=>{
-	console.log(`Successfully disconnected from ${config.dbUrl}`);
+
+db.once('open', () => {
+  console.log('Connected to database');
 });
-process.on('SIGINT',()=>{
-	db.close(()=>{
-		process.exit(0);
-	});
+
+db.on('disconnected', () => {
+  console.log('Disconnected from database');
+});
+
+// Graceful shutdown
+process.on('SIGINT', () => {
+  db.close(() => {
+    console.log('Database connection closed');
+    process.exit(0);
+  });
 });
 
 const word = require('./models/word.model');
 
-fs.readFile(filePath,'utf8',(err,data)=>{
-	if(err){
-		process.exit(1);
-	} else {
-		let stringData = data.toString();
-		let result = [];
-		stringData.split("\n").forEach(line=>{
-			let obj = {};
-			line.split("\t").forEach((word,index)=>{
-				if(word!==''){
-					obj[headers[index]] = word;
-				} else {
-					return ;
-				}
-			})
-			result.push(obj)
-		});
-		result = JSON.parse(JSON.stringify(result));
-		console.log('Importing,pls wait')
-		Promise.all(result.map((word)=>{
-			return save(word);
-		}))
-		.then(data=>{
-			// console.log(data);
-			console.log('Finished');
-			process.exit(0);
-		})
-		.catch(err=>{
-			process.exit(1);
-			console.log(err);
-		})
-	}
-})
+fs.readFile(filePath, 'utf8', (err, data) => {
+  if (err) {
+    console.error('Error reading file:', err.message);
+    process.exit(1);
+    return;
+  }
 
-function save(data){
-	return new Promise((resolve,reject)=>{
-		let newWord = new word(data);
-		newWord.save()
-			.then(word=>{
-				console.log(word);
-				resolve(true);
-			})
-			.catch(err=>{
-				resolve(false);
-			})
-	})
+  const stringData = data.toString();
+  const result = [];
+
+  stringData.split('\n').forEach(line => {
+    const obj = {};
+    line.split('\t').forEach((wordValue, index) => {
+      if (wordValue !== '') {
+        obj[headers[index]] = wordValue;
+      }
+    });
+    if (Object.keys(obj).length > 0) {
+      result.push(obj);
+    }
+  });
+
+  console.log(`Found ${result.length} entries to import`);
+  console.log('Importing, please wait...');
+
+  Promise.all(result.map(wordData => save(wordData)))
+    .then(() => {
+      console.log('Import completed successfully');
+      process.exit(0);
+    })
+    .catch(error => {
+      console.error('Import error:', error.message);
+      process.exit(1);
+    });
+});
+
+function save(data) {
+  return new Promise((resolve, reject) => {
+    const newWord = new word(data);
+    newWord.save()
+      .then(saved => {
+        console.log(`Saved: ${saved.english}`);
+        resolve(true);
+      })
+      .catch(err => {
+        console.error(`Failed to save ${data.english}: ${err.message}`);
+        resolve(false);
+      });
+  });
 }
