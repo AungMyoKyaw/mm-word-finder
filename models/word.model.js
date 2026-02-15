@@ -2,35 +2,37 @@ const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 
 const wordSchema = new Schema({
-	burmese:{
-		type:String,
-		required:true,
-		trim:true,
-		index:true
-	},
-	english:{
-		type:String,
-		required:true,
-		lowercase:true,
-		trim:true,
-		index:true
-	},
-	type:{
-		type:String,
-		lowercase:true,
-		trim:true
-	}
-})
+  burmese: {
+    type: String,
+    required: true,
+    trim: true,
+    index: true
+  },
+  english: {
+    type: String,
+    required: true,
+    lowercase: true,
+    trim: true,
+    index: true
+  },
+  type: {
+    type: String,
+    lowercase: true,
+    trim: true
+  }
+});
 
-wordSchema.pre('save',function(next){
-	let isMyanmar = /[က-အ]/.test(this.burmese);
-	// let isEng = /\w/.test(this.english);
-	let isEng = true;
-	if(isMyanmar && isEng){
-		next();
-	} else {
-		next(new Error('WTF'));
-	}
-})
+wordSchema.pre('save', function(next) {
+  const isMyanmar = /[က-အ]/.test(this.burmese);
+  const isEnglishValid = this.english && this.english.length > 0;
 
-module.exports = mongoose.model('Word',wordSchema)
+  if (isMyanmar && isEnglishValid) {
+    next();
+  } else if (!isMyanmar) {
+    next(new Error('Invalid Burmese text: must contain Burmese characters'));
+  } else {
+    next(new Error('Invalid English text: must be a non-empty string'));
+  }
+});
+
+module.exports = mongoose.model('Word', wordSchema);

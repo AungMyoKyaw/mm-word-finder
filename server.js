@@ -8,53 +8,77 @@ const next = require('next');
 const config = require('./config/config');
 
 const dev = process.env.NODE_ENV !== 'production';
-const app = next({dev});
+const app = next({ dev });
 const handle = app.getRequestHandler();
 
-//connecting to db
+// Database connection with modern mongoose options
 const db = mongoose.connection;
-mongoose.connect(config.dbUrl);
-db.on('error',()=>{
-	console.log(`Error on connecting to ${config.dbUrl}`);
+
+mongoose.connect(config.dbUrl, {
+  serverSelectionTimeoutMS: 5000
+}).catch(err => {
+  console.error('Initial connection error:', err.message);
+  if (!dev) {
+    process.exit(1);
+  }
 });
-db.once('open',()=>{
-	console.log(`My app is using ${config.dbUrl}`);
+
+db.on('error', (err) => {
+  console.error(`Database connection error: ${err.message}`);
 });
-db.on('disconnected',()=>{
-	console.log(`Successfully disconnected from ${config.dbUrl}`);
+
+db.once('open', () => {
+  console.log(`Connected to database`);
 });
-process.on('SIGINT',()=>{
-	db.close(()=>{
-		process.exit(0);
-	});
+
+db.on('disconnected', () => {
+  console.log('Disconnected from database');
+});
+
+// Graceful shutdown
+process.on('SIGINT', () => {
+  db.close(() => {
+    console.log('Database connection closed through app termination');
+    process.exit(0);
+  });
 });
 
 app.prepare()
-.then(()=>{
-	const server = express();
+  .then(() => {
+    const server = express();
 
-	//middleware
-	server.use(compression());
-	server.use(bodyParser.json());
+    // Middleware
+    server.use(compression());
+    server.use(bodyParser.json({ limit: '1mb' }));
 
-	let routeList = glob.sync('./routes/*.js')
-	routeList.forEach(route=>{
-		server.use('/api',require(route));
-	})
+    // Security: Add basic headers
+    server.use((req, res, next) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('X-XSS-Protection', '1; mode=block');
+      next();
+    });
 
-	server.get('*',(req,res)=>{
-		return handle(req,res);
-	})
+    // Load routes
+    const routeList = glob.sync('./routes/*.js');
+    routeList.forEach(route => {
+      server.use('/api', require(route));
+    });
 
-	server.listen(config.port,(err)=>{
-		if(err){
-			process.exit(1);
-		} else {
-			console.log(`My app is running on port ${config.port}`)
-		}
-	})
-})
-.catch(err=>{
-	console.error(err.stack);
-	process.exit(1);
-})
+    // Handle all other routes with Next.js
+    server.get('*', (req, res) => {
+      return handle(req, res);
+    });
+
+    server.listen(config.port, (err) => {
+      if (err) {
+        console.error('Server startup error:', err);
+        process.exit(1);
+      }
+      console.log(`Server running on port ${config.port}`);
+    });
+  })
+  .catch(err => {
+    console.error('Next.js preparation error:', err.stack);
+    process.exit(1);
+  });

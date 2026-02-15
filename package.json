@@ -1,15 +1,22 @@
 {
   "name": "mm-word-finder",
   "version": "1.0.0",
-  "description": "Burmese Word Finder",
-  "main": "index.js",
+  "description": "Burmese Word Finder - A Next.js application for Burmese-English word translations",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "node server.js",
     "build": "next build",
-    "import":"node import.js",
-    "start": "NODE_ENV=production node server.js"
+    "start": "NODE_ENV=production node server.js",
+    "import": "node import.js",
+    "lint": "next lint"
   },
+  "keywords": [
+    "burmese",
+    "dictionary",
+    "word-finder",
+    "nextjs",
+    "react"
+  ],
   "author": "Aung Myo Kyaw",
   "license": "ISC",
   "dependencies": {
